@@ -1,10 +1,12 @@
 
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
-const projectId = "yourtube-8cda9";
+const projectId = "yourtube-11a6b";
 
 const firebaseJwks = createRemoteJWKSet(
-  new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com")
+  new URL(
+    "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
+  )
 );
 
 export const verifyFirebaseToken = async (token) => {
