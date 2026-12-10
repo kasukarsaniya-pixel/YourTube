@@ -75,7 +75,25 @@ export const getallhistoryVideo = async (req, res) => {
       })
       .exec();
 
-    return res.status(200).json(historyVideos);
+    // Identify history records with deleted videos
+    const deletedHistoryIds = historyVideos
+      .filter((item) => !item.videoid)
+      .map((item) => item._id);
+
+    // Delete outdated history records
+    if (deletedHistoryIds.length > 0) {
+      await history.deleteMany({
+        _id: { $in: deletedHistoryIds },
+        viewer: userId,
+      });
+    }
+
+    // Return only valid history records
+    const validHistory = historyVideos.filter(
+      (item) => item.videoid && item.videoid._id
+    );
+
+    return res.status(200).json(validHistory);
   } catch (error) {
     console.error("Get history error:", error);
     return res.status(500).json({
