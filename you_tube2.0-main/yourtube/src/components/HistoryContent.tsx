@@ -42,10 +42,14 @@ export default function HistoryContent() {
       );
 
       const validHistory = Array.isArray(historyData.data)
-        ? historyData.data.filter(
-            (item: any) => item && item.videoid && item.videoid._id
-          )
-        : [];
+  ? historyData.data.filter(
+      (item: any) =>
+        item &&
+        item.videoid &&
+        item.videoid._id &&
+        item.videoid.thumbnail
+    )
+  : [];
 
       setHistory(validHistory);
     } catch (error) {
