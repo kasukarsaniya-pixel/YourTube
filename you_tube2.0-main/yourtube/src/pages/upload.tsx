@@ -8,9 +8,9 @@ export default function UploadPage() {
 
   if (!user) {
     return (
-      <main className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
+      <main className="min-h-screen flex flex-col items-center justify-center p-6 text-center bg-background text-foreground">
         <h1 className="text-2xl font-bold mb-3">Sign in to upload</h1>
-        <p className="text-gray-500 mb-5">
+        <p className="text-muted-foreground mb-5">
           Please sign in to your YourTube account before uploading videos.
         </p>
         <Link href="/" className="bg-red-600 text-white px-6 py-3 rounded-full">
@@ -22,9 +22,9 @@ export default function UploadPage() {
 
   if (!user.channelname) {
     return (
-      <main className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
+      <main className="min-h-screen flex flex-col items-center justify-center p-6 text-center bg-background text-foreground">
         <h1 className="text-2xl font-bold mb-3">Create your channel first</h1>
-        <p className="text-gray-500 mb-5">
+        <p className="text-muted-foreground mb-5">
           You need a YourTube channel before uploading videos.
         </p>
         <Link href="/" className="bg-red-600 text-white px-6 py-3 rounded-full">
@@ -35,10 +35,19 @@ export default function UploadPage() {
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 px-4 py-10">
+    <main
+  className="min-h-screen px-4 py-10"
+  style={{
+    backgroundColor: "#181818",
+    color: "#ffffff",
+  }}
+>
       <div className="max-w-3xl mx-auto">
-        <h1 className="text-3xl font-bold mb-2">Create and upload</h1>
-        <p className="text-gray-500 mb-8">
+        <h1 className="text-3xl font-bold mb-2 text-foreground">
+          Create and upload
+        </h1>
+
+        <p className="text-muted-foreground mb-8">
           Share your videos with the YourTube community.
         </p>
 
@@ -50,3 +59,4 @@ export default function UploadPage() {
     </main>
   );
 }
+

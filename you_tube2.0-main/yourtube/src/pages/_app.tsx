@@ -19,8 +19,11 @@ function AppContent({ Component, pageProps }: AppProps) {
     useState<ThemePreference>("auto");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
+  // Load saved theme preference
   useEffect(() => {
-    const savedPreference = localStorage.getItem("yourtube_theme_preference");
+    const savedPreference = localStorage.getItem(
+      "yourtube_theme_preference"
+    );
 
     if (
       savedPreference === "auto" ||
@@ -31,6 +34,7 @@ function AppContent({ Component, pageProps }: AppProps) {
     }
   }, []);
 
+  // Fetch user's saved theme preference
   useEffect(() => {
     if (!user) {
       setThemePreference("auto");
@@ -67,6 +71,7 @@ function AppContent({ Component, pageProps }: AppProps) {
     };
   }, [user]);
 
+  // Automatically select light or dark theme
   useEffect(() => {
     const updateTheme = () => {
       if (themePreference === "light" || themePreference === "dark") {
@@ -88,18 +93,29 @@ function AppContent({ Component, pageProps }: AppProps) {
     updateTheme();
 
     const interval = setInterval(updateTheme, 60000);
+
     return () => clearInterval(interval);
   }, [themePreference]);
 
+  // Apply theme to the HTML document
+  useEffect(() => {
+    document.documentElement.classList.toggle(
+      "dark",
+      theme === "dark"
+    );
+
+    document.documentElement.style.colorScheme = theme;
+  }, [theme]);
+
   return (
-    <div className={theme} style={{ minHeight: "100vh" }}>
+    <div style={{ minHeight: "100vh" }}>
       <title>Your-Tube Clone</title>
 
       <Header
-  onMenuClick={() => setIsMobileSidebarOpen((prev) => !prev)}
-  themePreference={themePreference}
-  onThemePreferenceChange={setThemePreference}
-/>
+        onMenuClick={() => setIsMobileSidebarOpen((prev) => !prev)}
+        themePreference={themePreference}
+        onThemePreferenceChange={setThemePreference}
+      />
 
       <Toaster />
 
