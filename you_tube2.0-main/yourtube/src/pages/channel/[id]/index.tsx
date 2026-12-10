@@ -32,16 +32,9 @@ const Index = () => {
   const [videos, setVideos] = useState<Video[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  console.log("Logged-in user:", user);
-  console.log("Channel ID:", channel?._id);
-  console.log(
-    "Is owner:",
-    Boolean(
-      user?._id &&
-      channel?._id &&
-      String(user._id) === String(channel._id)
-    )
+  const [actionMessage, setActionMessage] = useState("");
+  const [deletingVideoId, setDeletingVideoId] = useState<string | null>(
+    null
   );
 
   useEffect(() => {
@@ -92,6 +85,40 @@ const Index = () => {
     fetchChannelData();
   }, [router.isReady, id]);
 
+  const isOwner =
+    Boolean(user?._id && channel?._id) &&
+    String(user?._id) === String(channel?._id);
+
+  const handleDeleteVideo = async (videoId: string) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this video? This action cannot be undone."
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setDeletingVideoId(videoId);
+      setActionMessage("");
+
+      await axiosInstance.delete(`/video/delete/${videoId}`);
+
+      setVideos((previousVideos) =>
+        previousVideos.filter((video) => video._id !== videoId)
+      );
+
+      setActionMessage("Video deleted successfully.");
+    } catch (err: any) {
+      console.error("Video deletion error:", err);
+
+      setActionMessage(
+        err.response?.data?.message ||
+          "Unable to delete video. Please try again."
+      );
+    } finally {
+      setDeletingVideoId(null);
+    }
+  };
+
   if (!router.isReady || loading) {
     return <div className="p-6">Loading channel...</div>;
   }
@@ -108,8 +135,6 @@ const Index = () => {
       </div>
     );
   }
-
-  const isOwner = String(user?._id) === String(channel._id);
 
   return (
     <div className="flex-1 min-h-screen bg-background text-foreground">
@@ -128,7 +153,18 @@ const Index = () => {
         )}
 
         <div className="px-4 pb-8">
-          <ChannelVideos videos={videos} />
+          {actionMessage && (
+            <p className="mb-4 text-sm" role="status">
+              {actionMessage}
+            </p>
+          )}
+
+          <ChannelVideos
+            videos={videos}
+            isOwner={isOwner}
+            onDelete={handleDeleteVideo}
+            deletingVideoId={deletingVideoId}
+          />
         </div>
       </div>
     </div>
@@ -136,3 +172,4 @@ const Index = () => {
 };
 
 export default Index;
+

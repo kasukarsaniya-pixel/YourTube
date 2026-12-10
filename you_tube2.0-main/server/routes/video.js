@@ -8,6 +8,7 @@ import {
   checkdownload,
   getDownloadHistory,
   getDownloadUsage,
+  deleteVideo,
 } from "../controllers/video.js";
 
 import upload from "../filehelper/filehelper.js";
@@ -23,6 +24,9 @@ routes.use(requireTrustedDevice);
 
 // Upload video
 routes.post("/upload", upload.single("file"), uploadvideo);
+
+// Delete video (only the uploader can delete)
+routes.delete("/delete/:id", deleteVideo);
 
 // Download video
 routes.get("/download/:id", downloadvideo);

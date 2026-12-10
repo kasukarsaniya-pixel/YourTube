@@ -2,8 +2,10 @@
 import video from "../Modals/video.js";
 import download from "../Modals/download.js";
 import user from "../Modals/Auth.js";
+import comment from "../Modals/comment.js";
+import like from "../Modals/like.js";
 import { subscriptionPlans } from "../config/subscriptionPlans.js";
-import cloudinary from "../config/cloudinary.js";
+import cloudinary from "../config/loudinary.js";
 import path from "path";
 import fs from "fs";
 import mongoose from "mongoose";
@@ -569,6 +571,147 @@ export const getDownloadUsage = async (req, res) => {
 
     return res.status(500).json({
       message: "Unable to fetch download usage",
+    });
+  }
+};
+
+// Extract a Cloudinary public ID only from a standard Cloudinary URL.
+const getCloudinaryPublicId = (fileUrl) => {
+  if (!fileUrl) return null;
+
+  try {
+    const parsedUrl = new URL(fileUrl);
+
+    if (
+      parsedUrl.protocol !== "https:" ||
+      parsedUrl.hostname !== "res.cloudinary.com"
+    ) {
+      return null;
+    }
+
+    const segments = parsedUrl.pathname.split("/").filter(Boolean);
+    const uploadIndex = segments.indexOf("upload");
+
+    if (uploadIndex === -1) return null;
+
+    // Remove the upload segment.
+    let assetSegments = segments.slice(uploadIndex + 1);
+
+    // Remove a version segment such as v1234567890.
+    if (assetSegments[0] && /^v\d+$/.test(assetSegments[0])) {
+      assetSegments = assetSegments.slice(1);
+    }
+
+    if (assetSegments.length === 0) return null;
+
+    const publicId = assetSegments.join("/");
+
+    // Remove the file extension.
+    return publicId.replace(/\.[^/.]+$/, "") || null;
+  } catch {
+    return null;
+  }
+};
+
+// Delete a video uploaded by the authenticated user.
+export const deleteVideo = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid video ID",
+      });
+    }
+
+    const existingVideo = await video.findById(id);
+
+    if (!existingVideo) {
+      return res.status(404).json({
+        success: false,
+        message: "Video not found",
+      });
+    }
+
+    // Only the original uploader can delete this video.
+    if (
+      !req.authUser ||
+      String(existingVideo.uploader) !== String(req.authUser._id)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to delete this video",
+      });
+    }
+
+    // Delete Cloudinary video if it is stored there.
+    const videoPublicId = getCloudinaryPublicId(
+      existingVideo.filepath
+    );
+
+    if (videoPublicId) {
+      try {
+        await cloudinary.uploader.destroy(videoPublicId, {
+          resource_type: "video",
+          invalidate: true,
+        });
+      } catch (cloudinaryError) {
+        console.error(
+          "Cloudinary video deletion warning:",
+          cloudinaryError.message
+        );
+      }
+    }
+
+    // Delete Cloudinary thumbnail if it is stored there.
+    const thumbnailPublicId = getCloudinaryPublicId(
+      existingVideo.thumbnail
+    );
+
+    if (thumbnailPublicId) {
+      try {
+        await cloudinary.uploader.destroy(thumbnailPublicId, {
+          resource_type: "image",
+          invalidate: true,
+        });
+      } catch (cloudinaryError) {
+        console.error(
+          "Cloudinary thumbnail deletion warning:",
+          cloudinaryError.message
+        );
+      }
+    }
+
+    // Delete all comments belonging to this video.
+    // Replies are also removed because they share the same videoid.
+    await comment.deleteMany({
+      videoid: existingVideo._id,
+    });
+
+    // Delete all likes belonging to this video.
+    await like.deleteMany({
+      videoid: existingVideo._id,
+    });
+
+    // Delete download-history records for this video.
+    await download.deleteMany({
+      videoId: existingVideo._id,
+    });
+
+    // Delete the video record from MongoDB.
+    await video.findByIdAndDelete(existingVideo._id);
+
+    return res.status(200).json({
+      success: true,
+      message: "Video and associated records deleted successfully",
+    });
+  } catch (error) {
+    console.error("Delete video error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to delete video",
     });
   }
 };
