@@ -41,7 +41,13 @@ export default function HistoryContent() {
         `/history/${user._id}`
       );
 
-      setHistory(historyData.data);
+      const validHistory = Array.isArray(historyData.data)
+        ? historyData.data.filter(
+            (item: any) => item && item.videoid && item.videoid._id
+          )
+        : [];
+
+      setHistory(validHistory);
     } catch (error) {
       console.error("Error loading history:", error);
       setHistory([]);
@@ -51,32 +57,22 @@ export default function HistoryContent() {
   };
 
   const handleRemoveFromHistory = async (historyId: string) => {
-    try {
-      console.log("Removing from history:", historyId);
-
-      setHistory((prevHistory) =>
-        prevHistory.filter((item) => item._id !== historyId)
-      );
-    } catch (error) {
-      console.error("Error removing from history:", error);
-    }
+    setHistory((prevHistory) =>
+      prevHistory.filter((item) => item._id !== historyId)
+    );
   };
 
-  // Show loading state
   if (loading) {
     return <div>Loading history...</div>;
   }
 
-  // Show login message when user is logged out
   if (!user) {
     return (
       <div className="text-center py-12">
         <Clock className="w-16 h-16 mx-auto text-gray-400 mb-4" />
-
         <h2 className="text-xl font-semibold mb-2">
           Keep track of what you watch
         </h2>
-
         <p className="text-gray-600">
           Please log in to view your watch history.
         </p>
@@ -84,16 +80,13 @@ export default function HistoryContent() {
     );
   }
 
-  // Show empty history message
   if (history.length === 0) {
     return (
       <div className="text-center py-12">
         <Clock className="w-16 h-16 mx-auto text-gray-400 mb-4" />
-
         <h2 className="text-xl font-semibold mb-2">
           No watch history yet
         </h2>
-
         <p className="text-gray-600">
           Videos you watch will appear here.
         </p>
@@ -101,7 +94,6 @@ export default function HistoryContent() {
     );
   }
 
-  // Display watch history
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
@@ -119,34 +111,34 @@ export default function HistoryContent() {
             >
               <div className="relative w-40 aspect-video bg-gray-100 rounded overflow-hidden">
                 <img
-  src={
-    item.videoid?.thumbnail
-      ? `${process.env.NEXT_PUBLIC_BACKEND_URL}/${item.videoid.thumbnail}`
-      : "/placeholder.png"
-  }
-  alt={item.videoid?.videotitle || "Video thumbnail"}
-  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-/>
+                  src={
+                    item.videoid.thumbnail
+                      ? `${process.env.NEXT_PUBLIC_BACKEND_URL}/${item.videoid.thumbnail}`
+                      : "/placeholder.png"
+                  }
+                  alt={item.videoid.videotitle || "Video thumbnail"}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                />
               </div>
             </Link>
 
             <div className="flex-1 min-w-0">
               <Link href={`/watch/${item.videoid._id}`}>
                 <h3 className="font-medium text-sm line-clamp-2 group-hover:text-blue-600 mb-1">
-                  {item.videoid.videotitle}
+                  {item.videoid.videotitle || "Untitled video"}
                 </h3>
               </Link>
 
               <p className="text-sm text-gray-600">
-                {item.videoid.videochanel}
+                {item.videoid.videochanel || "Unknown channel"}
               </p>
 
               <p className="text-sm text-gray-600">
-                {item.videoid.views.toLocaleString()} views •{" "}
-                {formatDistanceToNow(
-                  new Date(item.videoid.createdAt)
-                )}{" "}
-                ago
+                {(item.videoid.views || 0).toLocaleString()} views
+                {item.videoid.createdAt &&
+                  ` • ${formatDistanceToNow(
+                    new Date(item.videoid.createdAt)
+                  )} ago`}
               </p>
 
               <p className="text-xs text-gray-500 mt-1">
