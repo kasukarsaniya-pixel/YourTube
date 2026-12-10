@@ -58,9 +58,17 @@ export default function VideoPlayer({
     }
   }, [video._id]);
 
-  const videoUrl = `http://localhost:5000/${video.filepath}`
-    .replace(/\\/g, "/")
-    .replace(/^\/+/, "");
+  const BACKEND_URL =
+  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+
+const videoUrl = video.filepath
+  ? video.filepath.startsWith("http://") ||
+    video.filepath.startsWith("https://")
+    ? video.filepath
+    : `${BACKEND_URL}/${video.filepath
+        .replace(/\\/g, "/")
+        .replace(/^\/+/, "")}`
+  : "";
 
   const formatTime = (time: number) => {
     if (!Number.isFinite(time)) return "0:00";

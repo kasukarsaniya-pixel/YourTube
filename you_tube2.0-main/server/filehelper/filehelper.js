@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Always save videos inside server/uploads
-const uploadPath = path.resolve(__dirname, "../uploads");
+const uploadPath = process.env.UPLOAD_DIR || path.resolve(__dirname, "../uploads");
 
 if (!fs.existsSync(uploadPath)) {
   fs.mkdirSync(uploadPath, { recursive: true });

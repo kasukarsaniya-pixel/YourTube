@@ -29,13 +29,20 @@ export default function VideoCard({ video }: any) {
     return `${minutes}:${pad(remainingSeconds)}`;
   };
 
-  const videoPath = video?.filepath?.replace(/\\/g, "/").replace(/^\/+/, "");
+  // Supports both Cloudinary URLs and old backend file paths.
+  const getMediaURL = (path: string | undefined) => {
+    if (!path) return "";
 
-  const thumbnailURL = video?.thumbnail
-    ? `${backendURL}/${video.thumbnail.replace(/\\/g, "/").replace(/^\/+/, "")}`
-    : "";
+    if (path.startsWith("http://") || path.startsWith("https://")) {
+      return path;
+    }
 
-  const videoURL = videoPath ? `${backendURL}/${videoPath}` : "";
+    const cleanPath = path.replace(/\\/g, "/").replace(/^\/+/, "");
+    return `${backendURL}/${cleanPath}`;
+  };
+
+  const thumbnailURL = getMediaURL(video?.thumbnail);
+  const videoURL = getMediaURL(video?.filepath);
 
   const handleMetadata = (e: React.SyntheticEvent<HTMLVideoElement>) => {
     setDuration(formatTime(e.currentTarget.duration));

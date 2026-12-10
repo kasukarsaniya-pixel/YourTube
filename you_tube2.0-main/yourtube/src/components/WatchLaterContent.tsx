@@ -21,6 +21,20 @@ export default function WatchLaterContent() {
   const [removingId, setRemovingId] = useState<string | null>(null);
   const { user } = useUser();
 
+  const backendURL =
+    process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+
+  const getMediaURL = (path?: string) => {
+    if (!path) return "";
+
+    if (path.startsWith("http://") || path.startsWith("https://")) {
+      return path;
+    }
+
+    const cleanPath = path.replace(/\\/g, "/").replace(/^\/+/, "");
+    return `${backendURL}/${cleanPath}`;
+  };
+
   useEffect(() => {
     if (user) {
       loadWatchLater();
@@ -111,73 +125,91 @@ export default function WatchLaterContent() {
       </div>
 
       <div className="space-y-4">
-        {watchLater.map((item) => (
-          <div key={item._id} className="flex gap-4 group">
-            <Link
-              href={`/watch/${item.videoid._id}`}
-              className="flex-shrink-0"
-            >
-              <div className="relative w-40 aspect-video bg-gray-100 rounded overflow-hidden">
-                <video
-                  src={`http://localhost:5000/${item.videoid?.filepath}`}
-                  className="object-cover group-hover:scale-105 transition-transform duration-200"
-                  preload="metadata"
-                />
-              </div>
-            </Link>
+        {watchLater.map((item) => {
+          const thumbnailURL = getMediaURL(item.videoid?.thumbnail);
+          const videoURL = getMediaURL(item.videoid?.filepath);
 
-            <div className="flex-1 min-w-0">
-              <Link href={`/watch/${item.videoid._id}`}>
-                <h3 className="font-medium text-sm line-clamp-2 group-hover:text-blue-600 mb-1">
-                  {item.videoid.videotitle}
-                </h3>
+          return (
+            <div key={item._id} className="flex gap-4 group">
+              <Link
+                href={`/watch/${item.videoid?._id}`}
+                className="flex-shrink-0"
+              >
+                <div className="relative w-40 aspect-video bg-gray-100 rounded overflow-hidden">
+                  {thumbnailURL ? (
+                    <img
+                      src={thumbnailURL}
+                      alt={item.videoid?.videotitle || "Video thumbnail"}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                    />
+                  ) : videoURL ? (
+                    <video
+                      src={videoURL}
+                      className="w-full h-full object-cover"
+                      preload="metadata"
+                      muted
+                    />
+                  ) : null}
+                </div>
               </Link>
 
-              <p className="text-sm text-gray-600">
-                {item.videoid.videochanel}
-              </p>
+              <div className="flex-1 min-w-0">
+                <Link href={`/watch/${item.videoid?._id}`}>
+                  <h3 className="font-medium text-sm line-clamp-2 group-hover:text-blue-600 mb-1">
+                    {item.videoid?.videotitle}
+                  </h3>
+                </Link>
 
-              <p className="text-sm text-gray-600">
-                {item.videoid.views?.toLocaleString() || 0} views •{" "}
-                {formatDistanceToNow(new Date(item.videoid.createdAt))} ago
-              </p>
+                <p className="text-sm text-gray-600">
+                  {item.videoid?.videochanel}
+                </p>
 
-              <p className="text-xs text-gray-500 mt-1">
-                Added {formatDistanceToNow(new Date(item.createdAt))} ago
-              </p>
+                <p className="text-sm text-gray-600">
+                  {item.videoid?.views?.toLocaleString() || 0} views •{" "}
+                  {item.videoid?.createdAt
+                    ? `${formatDistanceToNow(
+                        new Date(item.videoid.createdAt)
+                      )} ago`
+                    : "Recently"}
+                </p>
+
+                <p className="text-xs text-gray-500 mt-1">
+                  Added {formatDistanceToNow(new Date(item.createdAt))} ago
+                </p>
+              </div>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="opacity-0 group-hover:opacity-100"
+                    disabled={removingId === item._id}
+                  >
+                    <MoreVertical className="w-4 h-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    disabled={removingId === item._id}
+                    onClick={() =>
+                      handleRemoveFromWatchLater(
+                        item.videoid._id,
+                        item._id
+                      )
+                    }
+                  >
+                    <X className="w-4 h-4 mr-2" />
+                    {removingId === item._id
+                      ? "Removing..."
+                      : "Remove from Watch later"}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="opacity-0 group-hover:opacity-100"
-                  disabled={removingId === item._id}
-                >
-                  <MoreVertical className="w-4 h-4" />
-                </Button>
-              </DropdownMenuTrigger>
-
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  disabled={removingId === item._id}
-                  onClick={() =>
-                    handleRemoveFromWatchLater(
-                      item.videoid._id,
-                      item._id
-                    )
-                  }
-                >
-                  <X className="w-4 h-4 mr-2" />
-                  {removingId === item._id
-                    ? "Removing..."
-                    : "Remove from Watch later"}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 
@@ -13,6 +14,26 @@ interface RelatedVideosProps {
 }
 
 export default function RelatedVideos({ videos }: RelatedVideosProps) {
+  const backendURL =
+    process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+
+  const getThumbnailURL = (thumbnail?: string) => {
+    if (!thumbnail) return "/placeholder.svg";
+
+    if (
+      thumbnail.startsWith("http://") ||
+      thumbnail.startsWith("https://")
+    ) {
+      return thumbnail;
+    }
+
+    const cleanPath = thumbnail
+      .replace(/\\/g, "/")
+      .replace(/^\/+/, "");
+
+    return `${backendURL}/${cleanPath}`;
+  };
+
   if (!videos || videos.length === 0) {
     return (
       <div className="rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
@@ -26,13 +47,7 @@ export default function RelatedVideos({ videos }: RelatedVideosProps) {
       <h2 className="font-semibold text-foreground">Related videos</h2>
 
       {videos.map((video) => {
-        const thumbnailPath = video.thumbnail
-          ?.replace(/\\/g, "/")
-          .replace(/^\/+/, "");
-
-        const thumbnailUrl = thumbnailPath
-          ? `http://localhost:5000/${thumbnailPath}`
-          : "/placeholder.svg";
+        const thumbnailUrl = getThumbnailURL(video.thumbnail);
 
         return (
           <Link

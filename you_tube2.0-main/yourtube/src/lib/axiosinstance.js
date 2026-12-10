@@ -4,7 +4,7 @@ import { auth } from "./firebase";
 import { signOut } from "firebase/auth";
 
 const axiosInstance = axios.create({
-  baseURL: "http://localhost:5000",
+  baseURL: process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000",
 });
 
 // Attach Firebase token and device ID to requests

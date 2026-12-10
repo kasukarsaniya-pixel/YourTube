@@ -3,9 +3,12 @@ import video from "../Modals/video.js";
 import download from "../Modals/download.js";
 import user from "../Modals/Auth.js";
 import { subscriptionPlans } from "../config/subscriptionPlans.js";
+import cloudinary from "../config/cloudinary.js";
 import path from "path";
 import fs from "fs";
 import mongoose from "mongoose";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 // Get today's date in India (YYYY-MM-DD).
 const getISTDate = (date = new Date()) => {
@@ -21,97 +24,6 @@ const getISTDate = (date = new Date()) => {
   );
 
   return `${values.year}-${values.month}-${values.day}`;
-};
-
-// Get the UTC timestamp corresponding to midnight IST.
-const getISTDayStart = (date = new Date()) => {
-  const istDate = getISTDate(date);
-  const [year, month, day] = istDate.split("-").map(Number);
-
-  // IST is UTC + 05:30.
-  return new Date(
-    Date.UTC(year, month - 1, day) - 5 * 60 * 60 * 1000 - 30 * 60 * 1000
-  );
-};
-
-// Upload video.
-export const uploadvideo = async (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({
-      message: "Please upload a video file",
-    });
-  }
-
-  try {
-    const ffmpeg = (await import("fluent-ffmpeg")).default;
-    const ffmpegPath = (await import("ffmpeg-static")).default;
-
-    ffmpeg.setFfmpegPath(ffmpegPath);
-
-    const uploadDir = path.dirname(req.file.path);
-    const thumbnailDir = path.join(uploadDir, "thumbnails");
-
-    if (!fs.existsSync(thumbnailDir)) {
-      fs.mkdirSync(thumbnailDir, { recursive: true });
-    }
-
-    const thumbnailName = `${path.parse(req.file.filename).name}.jpg`;
-    const thumbnailPath = path.join(thumbnailDir, thumbnailName);
-
-    await new Promise((resolve, reject) => {
-      ffmpeg(req.file.path)
-        .screenshots({
-          timestamps: ["1"],
-          filename: thumbnailName,
-          folder: thumbnailDir,
-          size: "640x360",
-        })
-        .on("end", resolve)
-        .on("error", reject);
-    });
-
-    const thumbnailUrl = `uploads/thumbnails/${thumbnailName}`;
-
-    const file = new video({
-      videotitle: req.body.videotitle,
-      filename: req.file.originalname,
-      filepath: `uploads/${req.file.filename}`,
-      filetype: req.file.mimetype,
-      filesize: req.file.size,
-      videochanel: req.body.videochanel,
-      uploader: req.authUser._id,
-      category: req.body.category || "Other",
-      thumbnail: thumbnailUrl,
-    });
-
-    await file.save();
-
-    return res.status(201).json({
-      message: "File uploaded successfully",
-      video: file,
-    });
-  } catch (error) {
-    console.error("Upload error:", error);
-
-    return res.status(500).json({
-      message: "Something went wrong while uploading video",
-    });
-  }
-};
-
-// Get all videos - public route.
-export const getallvideo = async (req, res) => {
-  try {
-    const files = await video.find();
-
-    return res.status(200).json(files);
-  } catch (error) {
-    console.error("Fetch videos error:", error);
-
-    return res.status(500).json({
-      message: "Unable to fetch videos",
-    });
-  }
 };
 
 // Get the user's current download plan.
@@ -133,20 +45,6 @@ const getDownloadQuota = async (currentUser) => {
     subscriptionPlans[currentUser.subscriptionPlan] ||
     subscriptionPlans.Free
   );
-};
-
-// Reset daily usage when a new IST day begins.
-const resetDailyUsageIfNeeded = async (currentUser) => {
-  const today = getISTDate();
-
-  const lastDownloadDay = currentUser.lastDownloadDate
-    ? getISTDate(new Date(currentUser.lastDownloadDate))
-    : null;
-
-  if (lastDownloadDay !== today) {
-    currentUser.dailyDownloadCount = 0;
-    await currentUser.save();
-  }
 };
 
 // Reserve one download slot atomically.
@@ -212,7 +110,6 @@ const reserveDownloadSlot = async (userId, limit) => {
 };
 
 // Restore one reserved download slot after a failed transfer.
-
 const restoreDownloadSlot = async (userId) => {
   const today = getISTDate();
 
@@ -239,6 +136,131 @@ const restoreDownloadSlot = async (userId) => {
   );
 };
 
+// Upload video and generate thumbnail.
+export const uploadvideo = async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({
+      message: "Please upload a video file",
+    });
+  }
+
+  let videoUpload;
+  let thumbnailUpload;
+  let thumbnailPath;
+
+  try {
+    const ffmpeg = (await import("fluent-ffmpeg")).default;
+    const ffmpegPath = (await import("ffmpeg-static")).default;
+
+    ffmpeg.setFfmpegPath(ffmpegPath);
+
+    const uploadDir = path.dirname(req.file.path);
+    const thumbnailDir = path.join(uploadDir, "thumbnails");
+
+    if (!fs.existsSync(thumbnailDir)) {
+      fs.mkdirSync(thumbnailDir, { recursive: true });
+    }
+
+    const thumbnailName = `${path.parse(req.file.filename).name}.jpg`;
+    thumbnailPath = path.join(thumbnailDir, thumbnailName);
+
+    // Generate thumbnail using FFmpeg.
+    await new Promise((resolve, reject) => {
+      ffmpeg(req.file.path)
+        .screenshots({
+          timestamps: ["1"],
+          filename: thumbnailName,
+          folder: thumbnailDir,
+          size: "640x360",
+        })
+        .on("end", resolve)
+        .on("error", reject);
+    });
+
+    // Upload video to Cloudinary.
+    videoUpload = await cloudinary.uploader.upload(req.file.path, {
+      resource_type: "video",
+      folder: "yourtube/videos",
+    });
+
+    // Upload generated thumbnail to Cloudinary.
+    thumbnailUpload = await cloudinary.uploader.upload(thumbnailPath, {
+      resource_type: "image",
+      folder: "yourtube/thumbnails",
+    });
+
+    // Save Cloudinary URLs in MongoDB.
+    const file = new video({
+      videotitle: req.body.videotitle,
+      filename: req.file.originalname,
+      filepath: videoUpload.secure_url,
+      filetype: req.file.mimetype,
+      filesize: req.file.size,
+      videochanel: req.body.videochanel,
+      uploader: req.authUser._id,
+      category: req.body.category || "Other",
+      thumbnail: thumbnailUpload.secure_url,
+    });
+
+    await file.save();
+
+    return res.status(201).json({
+      message: "File uploaded successfully",
+      video: file,
+    });
+  } catch (error) {
+    console.error("Upload error:", error);
+
+    // Remove uploaded Cloudinary files if saving failed.
+    if (videoUpload?.public_id) {
+      try {
+        await cloudinary.uploader.destroy(videoUpload.public_id, {
+          resource_type: "video",
+        });
+      } catch (cleanupError) {
+        console.error("Cloudinary video cleanup error:", cleanupError);
+      }
+    }
+
+    if (thumbnailUpload?.public_id) {
+      try {
+        await cloudinary.uploader.destroy(thumbnailUpload.public_id);
+      } catch (cleanupError) {
+        console.error("Cloudinary thumbnail cleanup error:", cleanupError);
+      }
+    }
+
+    return res.status(500).json({
+      message: "Something went wrong while uploading video",
+    });
+  } finally {
+    // Remove temporary local files.
+    for (const filePath of [req.file.path, thumbnailPath]) {
+      if (filePath && fs.existsSync(filePath)) {
+        try {
+          fs.unlinkSync(filePath);
+        } catch (cleanupError) {
+          console.error("Temporary file cleanup error:", cleanupError);
+        }
+      }
+    }
+  }
+};
+
+// Get all videos - public route.
+export const getallvideo = async (req, res) => {
+  try {
+    const files = await video.find();
+
+    return res.status(200).json(files);
+  } catch (error) {
+    console.error("Fetch videos error:", error);
+
+    return res.status(500).json({
+      message: "Unable to fetch videos",
+    });
+  }
+};
 
 // Download video.
 export const downloadvideo = async (req, res) => {
@@ -286,18 +308,46 @@ export const downloadvideo = async (req, res) => {
       });
     }
 
-    const filepath = path.resolve(file.filepath);
+    const isCloudinaryFile = file.filepath.startsWith("https://");
 
-    if (!fs.existsSync(filepath)) {
-      return res.status(404).json({
-        message: "Video file not found on server",
-      });
+    let localFilePath = null;
+
+    if (isCloudinaryFile) {
+      // Only allow Cloudinary video URLs.
+      const cloudUrl = new URL(file.filepath);
+
+      if (
+        cloudUrl.protocol !== "https:" ||
+        cloudUrl.hostname !== "res.cloudinary.com"
+      ) {
+        return res.status(400).json({
+          message: "Invalid video storage URL",
+        });
+      }
+    } else {
+      // Support existing locally stored videos.
+      const uploadDir =
+        process.env.UPLOAD_DIR || path.resolve("uploads");
+
+      const storedName = file.filepath
+        .replace(/^uploads[\\/]/, "");
+
+      localFilePath = path.resolve(uploadDir, storedName);
+
+      if (
+        !localFilePath.startsWith(path.resolve(uploadDir) + path.sep) ||
+        !fs.existsSync(localFilePath)
+      ) {
+        return res.status(404).json({
+          message: "Video file not found on server",
+        });
+      }
     }
 
     const plan = await getDownloadQuota(currentUser);
     const limit = plan.dailyDownloadLimit;
 
-    // Atomically reserve a slot.
+    // Reserve a download slot.
     const reservation = await reserveDownloadSlot(userId, limit);
 
     if (reservation.modifiedCount !== 1) {
@@ -328,39 +378,76 @@ export const downloadvideo = async (req, res) => {
       }
     );
 
-    return res.download(filepath, file.filename, async (error) => {
-      try {
-        if (error) {
-          await download.findByIdAndUpdate(downloadRecord._id, {
-            $set: {
-              status: "Failed",
-              failureReason: error.message || "Download interrupted",
-              completedAt: null,
-            },
-          });
+    let sourceStream;
 
-          await restoreDownloadSlot(userId);
+    if (isCloudinaryFile) {
+      // Fetch the video from Cloudinary.
+      const remoteResponse = await fetch(file.filepath);
 
-          console.error("Download transfer failed:", error);
-
-          if (!res.headersSent && !res.destroyed) {
-            return res.status(500).json({
-              message: "Download failed. Please try again.",
-            });
-          }
-        } else {
-          await download.findByIdAndUpdate(downloadRecord._id, {
-            $set: {
-              status: "Completed",
-              completedAt: new Date(),
-              failureReason: null,
-            },
-          });
-        }
-      } catch (updateError) {
-        console.error("Download status update error:", updateError);
+      if (!remoteResponse.ok || !remoteResponse.body) {
+        throw new Error("Unable to retrieve video from Cloudinary");
       }
-    });
+
+      sourceStream = Readable.fromWeb(remoteResponse.body);
+
+      res.setHeader(
+        "Content-Type",
+        remoteResponse.headers.get("content-type") ||
+          "application/octet-stream"
+      );
+
+      const contentLength = remoteResponse.headers.get("content-length");
+
+      if (contentLength) {
+        res.setHeader("Content-Length", contentLength);
+      }
+    } else {
+      sourceStream = fs.createReadStream(localFilePath);
+
+      res.setHeader(
+        "Content-Type",
+        file.filetype || "application/octet-stream"
+      );
+
+      const stats = fs.statSync(localFilePath);
+      res.setHeader("Content-Length", stats.size);
+    }
+
+    // Set download filename.
+    const safeFilename = path
+      .basename(file.filename || "video.mp4")
+      .replace(/["\r\n]/g, "_");
+
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${safeFilename}"`
+    );
+
+    // Stream the file and track completion.
+    try {
+      await pipeline(sourceStream, res);
+
+      await download.findByIdAndUpdate(downloadRecord._id, {
+        $set: {
+          status: "Completed",
+          completedAt: new Date(),
+          failureReason: null,
+        },
+      });
+    } catch (transferError) {
+      await download.findByIdAndUpdate(downloadRecord._id, {
+        $set: {
+          status: "Failed",
+          failureReason:
+            transferError.message || "Download interrupted",
+          completedAt: null,
+        },
+      });
+
+      await restoreDownloadSlot(userId);
+
+      console.error("Download transfer failed:", transferError);
+    }
   } catch (error) {
     console.error("Download error:", error);
 
@@ -384,7 +471,7 @@ export const downloadvideo = async (req, res) => {
 
     if (!res.headersSent && !res.destroyed) {
       return res.status(500).json({
-        message: "Something went wrong",
+        message: "Something went wrong while downloading video",
       });
     }
   }
@@ -458,14 +545,15 @@ export const getDownloadUsage = async (req, res) => {
 
     const today = getISTDate();
 
-const lastDownloadDay = currentUser.lastDownloadDate
-  ? getISTDate(new Date(currentUser.lastDownloadDate))
-  : null;
+    const lastDownloadDay = currentUser.lastDownloadDate
+      ? getISTDate(new Date(currentUser.lastDownloadDate))
+      : null;
 
-const used =
-  lastDownloadDay === today
-    ? currentUser.dailyDownloadCount || 0
-    : 0;
+    const used =
+      lastDownloadDay === today
+        ? currentUser.dailyDownloadCount || 0
+        : 0;
+
     const limit = plan.dailyDownloadLimit;
     const remaining = Math.max(0, limit - used);
 
