@@ -62,6 +62,23 @@ export default function HistoryContent() {
     );
   };
 
+  const getMediaURL = (path: string | undefined) => {
+    if (!path) return "/placeholder.png";
+
+    if (path.startsWith("http://") || path.startsWith("https://")) {
+      return path;
+    }
+
+    const backendURL =
+      process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+
+    const cleanPath = path
+      .replace(/\\/g, "/")
+      .replace(/^\/+/, "");
+
+    return `${backendURL.replace(/\/+$/, "")}/${cleanPath}`;
+  };
+
   if (loading) {
     return <div>Loading history...</div>;
   }
@@ -111,12 +128,11 @@ export default function HistoryContent() {
             >
               <div className="relative w-40 aspect-video bg-gray-100 rounded overflow-hidden">
                 <img
-                  src={
-                    item.videoid.thumbnail
-                      ? `${process.env.NEXT_PUBLIC_BACKEND_URL}/${item.videoid.thumbnail}`
-                      : "/placeholder.png"
-                  }
+                  src={getMediaURL(item.videoid.thumbnail)}
                   alt={item.videoid.videotitle || "Video thumbnail"}
+                  onError={(event) => {
+                    event.currentTarget.src = "/placeholder.png";
+                  }}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                 />
               </div>
