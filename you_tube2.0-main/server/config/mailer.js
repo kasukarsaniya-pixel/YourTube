@@ -1,33 +1,37 @@
 
-import nodemailer from "nodemailer";
-
 export const sendOTPEmail = async (email, otp) => {
-  const emailUser = process.env.EMAIL_USER;
-  const emailPassword = process.env.EMAIL_APP_PASSWORD;
+  const apiKey = process.env.BREVO_API_KEY;
+  const senderEmail = process.env.BREVO_SENDER_EMAIL;
 
-  if (!emailUser || !emailPassword) {
-    throw new Error(
-      "EMAIL_USER or EMAIL_APP_PASSWORD is missing from the server environment."
-    );
+  if (!apiKey || !senderEmail) {
+    throw new Error("Brevo environment variables are missing.");
   }
 
-  const transporter = nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
-    auth: {
-      user: emailUser,
-      pass: emailPassword,
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "accept": "application/json",
+      "api-key": apiKey,
+      "content-type": "application/json"
     },
-    connectionTimeout: 20000,
-    greetingTimeout: 20000,
-    socketTimeout: 20000,
+    body: JSON.stringify({
+      sender: {
+        name: "YourTube",
+        email: senderEmail
+      },
+      to: [{ email }],
+      subject: "Your YourTube Login Verification Code",
+      textContent: `Your YourTube verification code is ${otp}. It expires in 5 minutes. Do not share this code with anyone.`
+    })
   });
 
-  return transporter.sendMail({
-    from: emailUser,
-    to: email,
-    subject: "Your YourTube Login Verification Code",
-    text: `Your YourTube verification code is ${otp}. It expires in 5 minutes. Do not share this code with anyone.`,
-  });
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    console.error("Brevo API error:", response.status, result);
+    throw new Error(result.message || "Brevo email sending failed");
+  }
+
+  console.log("OTP email accepted by Brevo:", result.messageId);
+  return result;
 };
