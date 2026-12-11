@@ -26,6 +26,7 @@ const VideoInfo = ({ video }: any) => {
   const [isWatchLater, setIsWatchLater] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [isDownloaded, setIsDownloaded] = useState(false);
+  const [likeLoading, setLikeLoading] = useState(false);
 
   const [subscriberCount, setSubscriberCount] = useState(0);
   const [isSubscribed, setIsSubscribed] = useState(false);
@@ -33,6 +34,31 @@ const VideoInfo = ({ video }: any) => {
   const [subscriptionLoading, setSubscriptionLoading] = useState(false);
 
   const { user } = useUser();
+
+  // Restore the user's Like status from the backend.
+  useEffect(() => {
+    const checkLikeStatus = async () => {
+      if (!user?._id || !video?._id) {
+        setIsLiked(false);
+        return;
+      }
+
+      try {
+        const res = await axiosInstance.get(`/like/${user._id}`);
+
+        const liked = res.data.some(
+          (item: any) =>
+            item.videoid?._id?.toString() === video._id.toString()
+        );
+
+        setIsLiked(liked);
+      } catch (error) {
+        console.error("Like status fetch failed:", error);
+      }
+    };
+
+    checkLikeStatus();
+  }, [user?._id, video?._id]);
 
   // Fetch channel details and subscriber count.
   useEffect(() => {
@@ -68,7 +94,6 @@ const VideoInfo = ({ video }: any) => {
   useEffect(() => {
     setlikes(video.Like || 0);
     setDislikes(video.Dislike || 0);
-    setIsLiked(false);
     setIsDisliked(false);
     setIsDownloaded(false);
   }, [video]);
@@ -138,31 +163,37 @@ const VideoInfo = ({ video }: any) => {
     checkDownloadStatus();
   }, [user?._id, video?._id]);
 
-  // Like video.
+  // Like or unlike video.
   const handleLike = async () => {
-    if (!user) return;
+    if (!user?._id || likeLoading) return;
 
     try {
+      setLikeLoading(true);
+
       const res = await axiosInstance.post(`/like/${video._id}`, {
-        userId: user?._id,
+        userId: user._id,
       });
 
-      if (res.data.liked) {
-        if (isLiked) {
-          setlikes((prev: number) => prev - 1);
-          setIsLiked(false);
-        } else {
+      if (res.data.liked === true) {
+        if (!isLiked) {
           setlikes((prev: number) => prev + 1);
-          setIsLiked(true);
-
-          if (isDisliked) {
-            setDislikes((prev: number) => prev - 1);
-            setIsDisliked(false);
-          }
         }
+        setIsLiked(true);
+
+        if (isDisliked) {
+          setDislikes((prev: number) => Math.max(0, prev - 1));
+          setIsDisliked(false);
+        }
+      } else if (res.data.liked === false) {
+        if (isLiked) {
+          setlikes((prev: number) => Math.max(0, prev - 1));
+        }
+        setIsLiked(false);
       }
     } catch (error) {
-      console.log(error);
+      console.error("Like update failed:", error);
+    } finally {
+      setLikeLoading(false);
     }
   };
 
@@ -369,6 +400,7 @@ const VideoInfo = ({ video }: any) => {
               size="sm"
               className="rounded-l-full text-foreground"
               onClick={handleLike}
+              disabled={likeLoading}
             >
               <ThumbsUp
                 className={`w-5 h-5 mr-2 ${
