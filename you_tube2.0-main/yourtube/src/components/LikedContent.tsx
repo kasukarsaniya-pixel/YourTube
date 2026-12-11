@@ -1,10 +1,11 @@
+
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { formatDistanceToNow } from "date-fns";
 import { MoreVertical, X, ThumbsUp, Play } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,6 +13,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+
 import { useUser } from "@/lib/AuthContext";
 import axiosInstance from "@/lib/axiosinstance";
 
@@ -20,32 +22,49 @@ export default function LikedVideosContent() {
   const [loading, setLoading] = useState(true);
   const { user } = useUser();
 
-  useEffect(() => {
-    if (user) {
-      loadLikedVideos();
+  const loadLikedVideos = useCallback(async () => {
+    if (!user?._id) {
+      setLoading(false);
+      return;
     }
-  }, [user]);
-
-  const loadLikedVideos = async () => {
-    if (!user) return;
 
     try {
-      const likedData = await axiosInstance.get(`/like/${user?._id}`);
+      setLoading(true);
 
-      setLikedVideos(likedData.data);
+      const response = await axiosInstance.get(`/like/${user._id}`);
+
+      console.log("LIKED VIDEOS API RESPONSE:", response.data);
+
+      // Remove records whose video no longer exists.
+      const validVideos = Array.isArray(response.data)
+        ? response.data.filter((item: any) => item.videoid)
+        : [];
+
+      setLikedVideos(validVideos);
     } catch (error) {
       console.error("Error loading liked videos:", error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?._id]);
 
-  const handleUnlikeVideo = async (videoId: string, likedVideoId: string) => {
-    if (!user) return;
+  useEffect(() => {
+    loadLikedVideos();
+  }, [loadLikedVideos]);
+
+  const handleUnlikeVideo = async (
+    videoId: string,
+    likedVideoId: string
+  ) => {
+    if (!videoId) return;
 
     try {
-      console.log("Unliking video:", videoId, "for user:", user.id);
-      setLikedVideos(likedVideos.filter((item) => item._id !== likedVideoId));
+      // Call the backend to remove the like.
+      await axiosInstance.post(`/like/${videoId}`);
+
+      setLikedVideos((previousVideos) =>
+        previousVideos.filter((item) => item._id !== likedVideoId)
+      );
     } catch (error) {
       console.error("Error unliking video:", error);
     }
@@ -58,7 +77,9 @@ export default function LikedVideosContent() {
         <h2 className="text-xl font-semibold mb-2">
           Keep track of videos you like
         </h2>
-        <p className="text-gray-600">Sign in to see your liked videos.</p>
+        <p className="text-gray-600">
+          Sign in to see your liked videos.
+        </p>
       </div>
     );
   }
@@ -71,16 +92,23 @@ export default function LikedVideosContent() {
     return (
       <div className="text-center py-12">
         <ThumbsUp className="w-16 h-16 mx-auto text-gray-400 mb-4" />
-        <h2 className="text-xl font-semibold mb-2">No liked videos yet</h2>
-        <p className="text-gray-600">Videos you like will appear here.</p>
+        <h2 className="text-xl font-semibold mb-2">
+          No liked videos yet
+        </h2>
+        <p className="text-gray-600">
+          Videos you like will appear here.
+        </p>
       </div>
     );
   }
-  const videos = "/video/vdo.mp4";
+
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
-        <p className="text-sm text-gray-600">{likedVideos.length} videos</p>
+        <p className="text-sm text-gray-600">
+          {likedVideos.length} videos
+        </p>
+
         <Button className="flex items-center gap-2">
           <Play className="w-4 h-4" />
           Play all
@@ -88,61 +116,84 @@ export default function LikedVideosContent() {
       </div>
 
       <div className="space-y-4">
-        {likedVideos.map((item) => (
-          <div key={item._id} className="flex gap-4 group">
-            <Link href={`/watch/${item.videoid._id}`} className="flex-shrink-0">
-              <div className="relative w-40 aspect-video bg-gray-100 rounded overflow-hidden">
-  <img
-    src={
-      item.videoid?.thumbnail
-        ? `${process.env.NEXT_PUBLIC_BACKEND_URL}/${item.videoid.thumbnail}`
-        : "/placeholder.png"
-    }
-    alt={item.videoid?.videotitle || "Video thumbnail"}
-    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-  />
-</div>
-            </Link>
+        {likedVideos.map((item) => {
+          const video = item.videoid;
 
-            <div className="flex-1 min-w-0">
-              <Link href={`/watch/${item.videoid._id}`}>
-                <h3 className="font-medium text-sm line-clamp-2 group-hover:text-blue-600 mb-1">
-                  {item.videoid.videotitle}
-                </h3>
+          if (!video?._id) return null;
+
+          const videoUrl = `/watch/${video._id}`;
+
+          return (
+            <div key={item._id} className="flex gap-4 group">
+              <Link href={videoUrl} className="flex-shrink-0">
+                <div className="relative w-40 aspect-video bg-gray-100 rounded overflow-hidden">
+                  <img
+                    src={video.thumbnail || "/placeholder.png"}
+                    alt={video.videotitle || "Video thumbnail"}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                    onError={(event) => {
+                      event.currentTarget.src = "/placeholder.png";
+                    }}
+                  />
+                </div>
               </Link>
-              <p className="text-sm text-gray-600">
-                {item.videoid.videochanel}
-              </p>
-              <p className="text-sm text-gray-600">
-                {item.videoid.views.toLocaleString()} views •{" "}
-                {formatDistanceToNow(new Date(item.videoid.createdAt))} ago
-              </p>
-              <p className="text-xs text-gray-500 mt-1">
-                Liked {formatDistanceToNow(new Date(item.createdAt))} ago
-              </p>
-            </div>
 
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="opacity-0 group-hover:opacity-100"
-                >
-                  <MoreVertical className="w-4 h-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onClick={() => handleUnlikeVideo(item.videoid._id, item._id)}
-                >
-                  <X className="w-4 h-4 mr-2" />
-                  Remove from liked videos
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        ))}
+              <div className="flex-1 min-w-0">
+                <Link href={videoUrl}>
+                  <h3 className="font-medium text-sm line-clamp-2 group-hover:text-blue-600 mb-1">
+                    {video.videotitle || "Untitled video"}
+                  </h3>
+                </Link>
+
+                <p className="text-sm text-gray-600">
+                  {video.videochanel || "Unknown channel"}
+                </p>
+
+                <p className="text-sm text-gray-600">
+                  {(video.views || 0).toLocaleString()} views
+                  {" • "}
+                  {video.createdAt
+                    ? `${formatDistanceToNow(
+                        new Date(video.createdAt)
+                      )} ago`
+                    : ""}
+                </p>
+
+                <p className="text-xs text-gray-500 mt-1">
+                  Liked{" "}
+                  {item.createdAt
+                    ? `${formatDistanceToNow(
+                        new Date(item.createdAt)
+                      )} ago`
+                    : "recently"}
+                </p>
+              </div>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="opacity-0 group-hover:opacity-100"
+                  >
+                    <MoreVertical className="w-4 h-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onClick={() =>
+                      handleUnlikeVideo(video._id, item._id)
+                    }
+                  >
+                    <X className="w-4 h-4 mr-2" />
+                    Remove from liked videos
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
