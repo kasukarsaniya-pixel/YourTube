@@ -949,6 +949,7 @@ export const reportComment = async (req, res) => {
 
 
 
+
 export const translateComment = async (req, res) => {
   try {
     const { text, sourceLanguage, targetLanguage } = req.body;
@@ -980,13 +981,15 @@ export const translateComment = async (req, res) => {
       });
     }
 
-    const params = new URLSearchParams({
-      client: "gtx",
-      sl: sourceLanguage,
-      tl: targetLanguage,
-      dt: "t",
-      q: cleanText,
-    });
+    const apiKey = process.env.BHASHINI_API_KEY;
+
+    if (!apiKey) {
+      console.error("BHASHINI_API_KEY is not configured.");
+
+      return res.status(503).json({
+        message: "Translation service is not configured.",
+      });
+    }
 
     console.log("Comment translation requested:", {
       sourceLanguage,
@@ -994,33 +997,59 @@ export const translateComment = async (req, res) => {
     });
 
     const response = await fetch(
-      `https://translate.googleapis.com/translate_a/single?${params.toString()}`,
+      "https://mcp.bhasini.com/v1/translate",
       {
-        signal: AbortSignal.timeout(15000),
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          text: cleanText,
+          source: sourceLanguage,
+          target: targetLanguage,
+        }),
+        signal: AbortSignal.timeout(20000),
       }
     );
 
+    const responseText = await response.text();
+
+    let data;
+
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      console.error("Bhashini returned an invalid response.");
+
+      return res.status(502).json({
+        message: "Translation service returned an invalid response.",
+      });
+    }
+
     if (!response.ok) {
-      console.error("Translation HTTP error:", response.status);
+      console.error("Bhashini HTTP error:", {
+        status: response.status,
+        message: data?.message || data?.error || "Unknown error",
+      });
 
       return res.status(502).json({
         message: "Translation service is temporarily unavailable.",
       });
     }
 
-    const data = await response.json();
+    const translatedText =
+      data?.translatedText ||
+      data?.translation ||
+      data?.target ||
+      data?.result?.translatedText ||
+      data?.result?.target;
 
-    const translatedText = Array.isArray(data?.[0])
-      ? data[0]
-          .map((segment) =>
-            Array.isArray(segment) ? segment[0] || "" : ""
-          )
-          .join("")
-          .trim()
-      : "";
-
-    if (!translatedText) {
-      console.error("Translation provider returned no translated text.");
+    if (
+      typeof translatedText !== "string" ||
+      !translatedText.trim()
+    ) {
+      console.error("Bhashini response did not contain translated text.");
 
       return res.status(502).json({
         message: "Could not translate this comment.",
@@ -1028,8 +1057,9 @@ export const translateComment = async (req, res) => {
     }
 
     return res.status(200).json({
-      translatedText,
+      translatedText: translatedText.trim(),
     });
+
   } catch (error) {
     console.error("Comment translation error:", {
       message: error.message,
