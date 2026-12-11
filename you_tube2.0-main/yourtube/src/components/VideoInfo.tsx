@@ -20,13 +20,17 @@ import axiosInstance from "@/lib/axiosinstance";
 const VideoInfo = ({ video }: any) => {
   const [likes, setlikes] = useState(video.Like || 0);
   const [dislikes, setDislikes] = useState(video.Dislike || 0);
+
   const [isLiked, setIsLiked] = useState(false);
   const [isDisliked, setIsDisliked] = useState(false);
+
   const [showFullDescription, setShowFullDescription] = useState(false);
   const [isWatchLater, setIsWatchLater] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [isDownloaded, setIsDownloaded] = useState(false);
+
   const [likeLoading, setLikeLoading] = useState(false);
+  const [dislikeLoading, setDislikeLoading] = useState(false);
 
   const [subscriberCount, setSubscriberCount] = useState(0);
   const [isSubscribed, setIsSubscribed] = useState(false);
@@ -35,29 +39,48 @@ const VideoInfo = ({ video }: any) => {
 
   const { user } = useUser();
 
-  // Restore the user's Like status from the backend.
+  // Restore Like and Dislike status after refresh.
   useEffect(() => {
-    const checkLikeStatus = async () => {
+    let active = true;
+
+    const checkReactionStatus = async () => {
       if (!user?._id || !video?._id) {
         setIsLiked(false);
+        setIsDisliked(false);
         return;
       }
 
       try {
-        const res = await axiosInstance.get(`/like/${user._id}`);
+        const [likeRes, dislikeRes] = await Promise.all([
+          axiosInstance.get(`/like/${user._id}`),
+          axiosInstance.get(`/like/disliked/${user._id}`),
+        ]);
 
-        const liked = res.data.some(
-          (item: any) =>
-            item.videoid?._id?.toString() === video._id.toString()
+        if (!active) return;
+
+        setIsLiked(
+          likeRes.data.some(
+            (item: any) =>
+              item.videoid?._id?.toString() === video._id.toString()
+          )
         );
 
-        setIsLiked(liked);
+        setIsDisliked(
+          dislikeRes.data.some(
+            (item: any) =>
+              item.videoid?._id?.toString() === video._id.toString()
+          )
+        );
       } catch (error) {
-        console.error("Like status fetch failed:", error);
+        console.error("Reaction status fetch failed:", error);
       }
     };
 
-    checkLikeStatus();
+    checkReactionStatus();
+
+    return () => {
+      active = false;
+    };
   }, [user?._id, video?._id]);
 
   // Fetch channel details and subscriber count.
@@ -94,7 +117,6 @@ const VideoInfo = ({ video }: any) => {
   useEffect(() => {
     setlikes(video.Like || 0);
     setDislikes(video.Dislike || 0);
-    setIsDisliked(false);
     setIsDownloaded(false);
   }, [video]);
 
@@ -129,7 +151,8 @@ const VideoInfo = ({ video }: any) => {
         const res = await axiosInstance.get(`/watch/${user._id}`);
 
         const saved = res.data.some(
-          (item: any) => item.videoid?._id === video._id
+          (item: any) =>
+            item.videoid?._id?.toString() === video._id.toString()
         );
 
         setIsWatchLater(saved);
@@ -165,29 +188,29 @@ const VideoInfo = ({ video }: any) => {
 
   // Like or unlike video.
   const handleLike = async () => {
-    if (!user?._id || likeLoading) return;
+    if (!user?._id) {
+      alert("Please log in to like videos.");
+      return;
+    }
+
+    if (likeLoading || dislikeLoading) return;
 
     try {
       setLikeLoading(true);
 
-      const res = await axiosInstance.post(`/like/${video._id}`, {
-        userId: user._id,
-      });
+      const res = await axiosInstance.post(`/like/${video._id}`);
 
       if (res.data.liked === true) {
-        if (!isLiked) {
-          setlikes((prev: number) => prev + 1);
-        }
-        setIsLiked(true);
+        setlikes((prev: number) => prev + 1);
 
         if (isDisliked) {
           setDislikes((prev: number) => Math.max(0, prev - 1));
-          setIsDisliked(false);
         }
+
+        setIsLiked(true);
+        setIsDisliked(false);
       } else if (res.data.liked === false) {
-        if (isLiked) {
-          setlikes((prev: number) => Math.max(0, prev - 1));
-        }
+        setlikes((prev: number) => Math.max(0, prev - 1));
         setIsLiked(false);
       }
     } catch (error) {
@@ -197,31 +220,39 @@ const VideoInfo = ({ video }: any) => {
     }
   };
 
-  // Dislike video.
+  // Dislike or remove Dislike.
   const handleDislike = async () => {
-    if (!user) return;
+    if (!user?._id) {
+      alert("Please log in to dislike videos.");
+      return;
+    }
+
+    if (likeLoading || dislikeLoading) return;
 
     try {
-      const res = await axiosInstance.post(`/like/${video._id}`, {
-        userId: user?._id,
-      });
+      setDislikeLoading(true);
 
-      if (!res.data.liked) {
-        if (isDisliked) {
-          setDislikes((prev: number) => prev - 1);
-          setIsDisliked(false);
-        } else {
-          setDislikes((prev: number) => prev + 1);
-          setIsDisliked(true);
+      const res = await axiosInstance.post(
+        `/like/dislike/${video._id}`
+      );
 
-          if (isLiked) {
-            setlikes((prev: number) => prev - 1);
-            setIsLiked(false);
-          }
+      if (res.data.disliked === true) {
+        setDislikes((prev: number) => prev + 1);
+
+        if (isLiked) {
+          setlikes((prev: number) => Math.max(0, prev - 1));
         }
+
+        setIsDisliked(true);
+        setIsLiked(false);
+      } else if (res.data.disliked === false) {
+        setDislikes((prev: number) => Math.max(0, prev - 1));
+        setIsDisliked(false);
       }
     } catch (error) {
-      console.log(error);
+      console.error("Dislike update failed:", error);
+    } finally {
+      setDislikeLoading(false);
     }
   };
 
@@ -400,7 +431,7 @@ const VideoInfo = ({ video }: any) => {
               size="sm"
               className="rounded-l-full text-foreground"
               onClick={handleLike}
-              disabled={likeLoading}
+              disabled={likeLoading || dislikeLoading}
             >
               <ThumbsUp
                 className={`w-5 h-5 mr-2 ${
@@ -417,6 +448,7 @@ const VideoInfo = ({ video }: any) => {
               size="sm"
               className="rounded-r-full text-foreground"
               onClick={handleDislike}
+              disabled={likeLoading || dislikeLoading}
             >
               <ThumbsDown
                 className={`w-5 h-5 mr-2 ${

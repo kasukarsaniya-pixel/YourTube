@@ -63,6 +63,11 @@ const videochema = mongoose.Schema(
       default: 0,
     },
 
+    Dislike: {
+      type: Number,
+      default: 0,
+    },
+
     views: {
       type: Number,
       default: 0,
