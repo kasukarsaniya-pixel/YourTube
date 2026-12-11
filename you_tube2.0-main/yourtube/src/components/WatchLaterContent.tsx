@@ -49,7 +49,12 @@ export default function WatchLaterContent() {
 
     try {
       setLoading(true);
+
       const response = await axiosInstance.get(`/watch/${user._id}`);
+
+      // Temporary debugging log
+      console.log("WATCH LATER API RESPONSE:", response.data);
+
       setWatchLater(response.data);
     } catch (error) {
       console.error("Error loading Watch Later:", error);
