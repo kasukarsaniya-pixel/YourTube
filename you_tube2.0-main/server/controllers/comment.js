@@ -948,6 +948,7 @@ export const reportComment = async (req, res) => {
 // ==========================================
 
 
+
 export const translateComment = async (req, res) => {
   try {
     const { text, sourceLanguage, targetLanguage } = req.body;
@@ -980,9 +981,11 @@ export const translateComment = async (req, res) => {
     }
 
     const params = new URLSearchParams({
+      client: "gtx",
+      sl: sourceLanguage,
+      tl: targetLanguage,
+      dt: "t",
       q: cleanText,
-      langpair: `${sourceLanguage}|${targetLanguage}`,
-      mt: "1",
     });
 
     console.log("Comment translation requested:", {
@@ -991,66 +994,33 @@ export const translateComment = async (req, res) => {
     });
 
     const response = await fetch(
-      `https://api.mymemory.translated.net/get?${params.toString()}`,
+      `https://translate.googleapis.com/translate_a/single?${params.toString()}`,
       {
         signal: AbortSignal.timeout(15000),
       }
     );
 
-    const responseText = await response.text();
-
-    let data;
-
-    try {
-      data = JSON.parse(responseText);
-    } catch {
-      console.error(
-        "MyMemory returned invalid JSON. HTTP status:",
-        response.status,
-        "Response:",
-        responseText.slice(0, 500)
-      );
-
-      return res.status(502).json({
-        message: "Translation provider returned an invalid response.",
-      });
-    }
-
     if (!response.ok) {
-      console.error("MyMemory HTTP error:", {
-        status: response.status,
-        statusText: response.statusText,
-        details: data.responseDetails || data.error || "No details provided",
-      });
+      console.error("Translation HTTP error:", response.status);
 
       return res.status(502).json({
         message: "Translation service is temporarily unavailable.",
       });
     }
 
-    let translatedText =
-      data.responseData?.translatedText?.trim();
+    const data = await response.json();
 
-    if (!translatedText && Array.isArray(data.matches)) {
-      const validMatch = data.matches.find(
-        (match) =>
-          typeof match.translation === "string" &&
-          match.translation.trim() &&
-          !match.translation.startsWith("MYMEMORY WARNING")
-      );
+    const translatedText = Array.isArray(data?.[0])
+      ? data[0]
+          .map((segment) =>
+            Array.isArray(segment) ? segment[0] || "" : ""
+          )
+          .join("")
+          .trim()
+      : "";
 
-      translatedText = validMatch?.translation?.trim();
-    }
-
-    if (
-      Number(data.responseStatus) !== 200 ||
-      !translatedText ||
-      translatedText.startsWith("MYMEMORY WARNING")
-    ) {
-      console.error("MyMemory translation failure:", {
-        responseStatus: data.responseStatus,
-        responseDetails: data.responseDetails,
-      });
+    if (!translatedText) {
+      console.error("Translation provider returned no translated text.");
 
       return res.status(502).json({
         message: "Could not translate this comment.",
@@ -1071,6 +1041,7 @@ export const translateComment = async (req, res) => {
     });
   }
 };
+
 
 
 // ==========================================
