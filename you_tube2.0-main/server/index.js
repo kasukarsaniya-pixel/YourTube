@@ -17,6 +17,7 @@ import commentroutes from "./routes/comment.js";
 import subscriptionroutes from "./routes/subscription.js";
 
 const app = express();
+app.set("trust proxy", 1);
 const httpServer = createServer(app);
 
 // Maximum chat attachment size: 5 MB.
