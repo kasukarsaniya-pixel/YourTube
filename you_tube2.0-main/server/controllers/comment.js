@@ -947,13 +947,10 @@ export const reportComment = async (req, res) => {
 // 7. TRANSLATE COMMENT
 // ==========================================
 
+
 export const translateComment = async (req, res) => {
   try {
-    const {
-      text,
-      sourceLanguage,
-      targetLanguage,
-    } = req.body;
+    const { text, sourceLanguage, targetLanguage } = req.body;
 
     const allowedLanguages = ["en", "hi", "mr"];
 
@@ -978,8 +975,7 @@ export const translateComment = async (req, res) => {
 
     if (Buffer.byteLength(cleanText, "utf8") > 500) {
       return res.status(400).json({
-        message:
-          "Please translate a shorter comment (maximum 500 bytes).",
+        message: "Please translate a shorter comment (maximum 500 bytes).",
       });
     }
 
@@ -989,6 +985,11 @@ export const translateComment = async (req, res) => {
       mt: "1",
     });
 
+    console.log("Comment translation requested:", {
+      sourceLanguage,
+      targetLanguage,
+    });
+
     const response = await fetch(
       `https://api.mymemory.translated.net/get?${params.toString()}`,
       {
@@ -996,13 +997,36 @@ export const translateComment = async (req, res) => {
       }
     );
 
+    const responseText = await response.text();
+
+    let data;
+
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      console.error(
+        "MyMemory returned invalid JSON. HTTP status:",
+        response.status,
+        "Response:",
+        responseText.slice(0, 500)
+      );
+
+      return res.status(502).json({
+        message: "Translation provider returned an invalid response.",
+      });
+    }
+
     if (!response.ok) {
+      console.error("MyMemory HTTP error:", {
+        status: response.status,
+        statusText: response.statusText,
+        details: data.responseDetails || data.error || "No details provided",
+      });
+
       return res.status(502).json({
         message: "Translation service is temporarily unavailable.",
       });
     }
-
-    const data = await response.json();
 
     let translatedText =
       data.responseData?.translatedText?.trim();
@@ -1023,10 +1047,10 @@ export const translateComment = async (req, res) => {
       !translatedText ||
       translatedText.startsWith("MYMEMORY WARNING")
     ) {
-      console.error(
-        "MyMemory returned no usable translation:",
-        data
-      );
+      console.error("MyMemory translation failure:", {
+        responseStatus: data.responseStatus,
+        responseDetails: data.responseDetails,
+      });
 
       return res.status(502).json({
         message: "Could not translate this comment.",
@@ -1036,18 +1060,18 @@ export const translateComment = async (req, res) => {
     return res.status(200).json({
       translatedText,
     });
-
   } catch (error) {
-    console.error(
-      "Comment translation error:",
-      error.message
-    );
+    console.error("Comment translation error:", {
+      message: error.message,
+      name: error.name,
+    });
 
     return res.status(502).json({
       message: "Translation failed. Please try again.",
     });
   }
 };
+
 
 // ==========================================
 // 8. GET COMMENT EDIT HISTORY
