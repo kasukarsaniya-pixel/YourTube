@@ -15,16 +15,29 @@ const ChannelHeader = ({ channel, user }: any) => {
     channel?.channelname || channel?.name || "Channel";
 
   const isOwner = Boolean(
-  user?._id &&
-  channel?._id &&
-  String(user._id) === String(channel._id)
-);
+    user?._id &&
+    channel?._id &&
+    String(user._id) === String(channel._id)
+  );
 
   // Fetch the logged-in user's subscription status
   useEffect(() => {
     setSubscriberCount(channel?.subscriberCount || 0);
 
+    console.log("Subscription debug:", {
+      userId: user?._id,
+      channelId: channel?._id,
+      isOwner,
+      userAvailable: Boolean(user),
+    });
+
     if (!user || isOwner || !channel?._id) {
+      console.log("Subscription status request skipped:", {
+        noUser: !user,
+        isOwner,
+        noChannelId: !channel?._id,
+      });
+
       setIsSubscribed(false);
       return;
     }
@@ -33,9 +46,13 @@ const ChannelHeader = ({ channel, user }: any) => {
 
     const fetchSubscriptionStatus = async () => {
       try {
+        console.log("Fetching subscription status...");
+
         const response = await axiosInstance.get(
           `/user/channel/${channel._id}/subscription-status`
         );
+
+        console.log("Subscription status response:", response.data);
 
         if (isActive) {
           setIsSubscribed(response.data?.isSubscribed || false);
@@ -44,8 +61,12 @@ const ChannelHeader = ({ channel, user }: any) => {
             setSubscriberCount(response.data.subscriberCount);
           }
         }
-      } catch (error) {
-        console.error("Unable to fetch subscription status:", error);
+      } catch (error: any) {
+        console.error(
+          "Unable to fetch subscription status:",
+          error.response?.status,
+          error.response?.data || error.message
+        );
       }
     };
 
