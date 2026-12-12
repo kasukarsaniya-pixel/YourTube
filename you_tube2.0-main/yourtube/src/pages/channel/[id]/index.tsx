@@ -139,7 +139,7 @@ const Index = () => {
   return (
     <div className="flex-1 min-h-screen bg-background text-foreground">
       <div className="max-w-full mx-auto">
-        <ChannelHeader channel={channel} user={user} />
+        <ChannelHeader channel={channel} />
 
         <Channeltabs />
 

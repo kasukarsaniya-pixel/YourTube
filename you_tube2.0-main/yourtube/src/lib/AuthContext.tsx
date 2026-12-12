@@ -30,6 +30,7 @@ type UserData = {
 
 type UserContextType = {
   user: UserData | null;
+  authReady: boolean;
   login: (userdata: UserData) => void;
   logout: () => Promise<void>;
   handlegooglesignin: () => Promise<void>;
@@ -41,6 +42,7 @@ type UserContextType = {
 
 const UserContext = createContext<UserContextType>({
   user: null,
+  authReady: false,
   login: (_userdata: UserData) => {},
   logout: async () => {},
   handlegooglesignin: async () => {},
@@ -71,6 +73,8 @@ export const UserProvider = ({
   children: ReactNode;
 }) => {
   const [user, setUser] = useState<UserData | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
   const router = useRouter();
 
   const [isOtpRequired, setIsOtpRequired] = useState(false);
@@ -78,12 +82,12 @@ export const UserProvider = ({
   const [otpError, setOtpError] = useState("");
 
   const login = useCallback((userdata: UserData): void => {
-  setUser(userdata);
-  localStorage.setItem("user", JSON.stringify(userdata));
-  setIsOtpRequired(false);
-  setOtpMessage("");
-  setOtpError("");
-}, []);
+    setUser(userdata);
+    localStorage.setItem("user", JSON.stringify(userdata));
+    setIsOtpRequired(false);
+    setOtpMessage("");
+    setOtpError("");
+  }, []);
 
   const logout = async (): Promise<void> => {
     setUser(null);
@@ -112,84 +116,85 @@ export const UserProvider = ({
     }
   };
 
-  
-useEffect(() => {
-  const unsubscribe = onAuthStateChanged(
-    auth,
-    async (firebaseuser) => {
-      if (!firebaseuser) {
-        setUser(null);
-        localStorage.removeItem("user");
-        setIsOtpRequired(false);
-        setOtpMessage("");
-        setOtpError("");
-        return;
-      }
-
-      try {
-        setOtpError("");
-
-        const idToken = await firebaseuser.getIdToken();
-        const deviceId = getDeviceId();
-
-        const response = await axiosInstance.post(
-          "/user/login",
-          {},
-          {
-            headers: {
-              Authorization: `Bearer ${idToken}`,
-              "x-device-id": deviceId,
-            },
-          }
-        );
-
-        if (response.data.requiresOtp) {
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      async (firebaseuser) => {
+        if (!firebaseuser) {
           setUser(null);
           localStorage.removeItem("user");
-          setIsOtpRequired(true);
-
-          setOtpMessage(
-            response.data.message ||
-              "Enter the verification code sent to your email."
-          );
-
-          setOtpError("");
-          router.replace("/verify-otp");
-          return;
-        }
-
-        if (response.data.result) {
           setIsOtpRequired(false);
           setOtpMessage("");
           setOtpError("");
-          login(response.data.result);
+          setAuthReady(true);
+          return;
         }
-      } catch (error: any) {
-        console.error("Backend login error:", error);
 
-        setUser(null);
-        localStorage.removeItem("user");
-        setIsOtpRequired(false);
-        setOtpMessage("");
+        try {
+          setOtpError("");
 
-        if (error.response?.status === 409) {
-          setOtpError(
-            error.response?.data?.message ||
-              "A verification is already pending for another device. Please complete that verification or try again after the code expires."
+          const idToken = await firebaseuser.getIdToken();
+          const deviceId = getDeviceId();
+
+          const response = await axiosInstance.post(
+            "/user/login",
+            {},
+            {
+              headers: {
+                Authorization: `Bearer ${idToken}`,
+                "x-device-id": deviceId,
+              },
+            }
           );
-        } else {
-          setOtpError(
-            error.response?.data?.message ||
-              "Unable to complete login. Please try again."
-          );
+
+          if (response.data.requiresOtp) {
+            setUser(null);
+            localStorage.removeItem("user");
+            setIsOtpRequired(true);
+
+            setOtpMessage(
+              response.data.message ||
+                "Enter the verification code sent to your email."
+            );
+
+            setOtpError("");
+            router.replace("/verify-otp");
+            return;
+          }
+
+          if (response.data.result) {
+            setIsOtpRequired(false);
+            setOtpMessage("");
+            setOtpError("");
+            login(response.data.result);
+          }
+        } catch (error: any) {
+          console.error("Backend login error:", error);
+
+          setUser(null);
+          localStorage.removeItem("user");
+          setIsOtpRequired(false);
+          setOtpMessage("");
+
+          if (error.response?.status === 409) {
+            setOtpError(
+              error.response?.data?.message ||
+                "A verification is already pending for another device. Please complete that verification or try again after the code expires."
+            );
+          } else {
+            setOtpError(
+              error.response?.data?.message ||
+                "Unable to complete login. Please try again."
+            );
+          }
+        } finally {
+          setAuthReady(true);
         }
       }
-    }
-  );
+    );
 
-  return () => unsubscribe();
-}, [router, login]);
-
+    return () => unsubscribe();
+  }, [router, login]);
 
   const verifyOTP = async (otp: string): Promise<boolean> => {
     try {
@@ -244,6 +249,7 @@ useEffect(() => {
     <UserContext.Provider
       value={{
         user,
+        authReady,
         login,
         logout,
         handlegooglesignin,
