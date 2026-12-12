@@ -3,8 +3,10 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { formatDistanceToNow } from "date-fns";
 import { MoreVertical, X, Clock, Play } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,10 +14,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+
 import axiosInstance from "@/lib/axiosinstance";
 import { useUser } from "@/lib/AuthContext";
 
+const PLAYLIST_KEY = "yourtube-playlist";
+const PLAYLIST_ACTIVE = "yourtube-playlist-active";
+const AUTOPLAY_NEXT = "yourtube-autoplay-next";
+
 export default function WatchLaterContent() {
+  const router = useRouter();
+
   const [watchLater, setWatchLater] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [removingId, setRemovingId] = useState<string | null>(null);
@@ -35,6 +44,28 @@ export default function WatchLaterContent() {
     return `${backendURL}/${cleanPath}`;
   };
 
+  const loadWatchLater = async () => {
+    if (!user) return;
+
+    try {
+      setLoading(true);
+
+      const response = await axiosInstance.get(`/watch/${user._id}`);
+
+      console.log("WATCH LATER API RESPONSE:", response.data);
+
+      const validVideos = Array.isArray(response.data)
+        ? response.data.filter((item: any) => item.videoid?._id)
+        : [];
+
+      setWatchLater(validVideos);
+    } catch (error) {
+      console.error("Error loading Watch Later:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (user) {
       loadWatchLater();
@@ -44,23 +75,18 @@ export default function WatchLaterContent() {
     }
   }, [user]);
 
-  const loadWatchLater = async () => {
-    if (!user) return;
+  const handlePlayAll = () => {
+    const videoIds = watchLater
+      .map((item) => item.videoid?._id)
+      .filter((id): id is string => Boolean(id));
 
-    try {
-      setLoading(true);
+    if (videoIds.length === 0) return;
 
-      const response = await axiosInstance.get(`/watch/${user._id}`);
+    sessionStorage.setItem(PLAYLIST_KEY, JSON.stringify(videoIds));
+    sessionStorage.setItem(PLAYLIST_ACTIVE, "true");
+    sessionStorage.setItem(AUTOPLAY_NEXT, "true");
 
-      // Temporary debugging log
-      console.log("WATCH LATER API RESPONSE:", response.data);
-
-      setWatchLater(response.data);
-    } catch (error) {
-      console.error("Error loading Watch Later:", error);
-    } finally {
-      setLoading(false);
-    }
+    router.push(`/watch/${videoIds[0]}`);
   };
 
   const handleRemoveFromWatchLater = async (
@@ -123,7 +149,11 @@ export default function WatchLaterContent() {
         <p className="text-sm text-gray-600">
           {watchLater.length} videos
         </p>
-        <Button className="flex items-center gap-2">
+
+        <Button
+          onClick={handlePlayAll}
+          className="flex items-center gap-2"
+        >
           <Play className="w-4 h-4" />
           Play all
         </Button>
@@ -131,20 +161,25 @@ export default function WatchLaterContent() {
 
       <div className="space-y-4">
         {watchLater.map((item) => {
-          const thumbnailURL = getMediaURL(item.videoid?.thumbnail);
-          const videoURL = getMediaURL(item.videoid?.filepath);
+          const video = item.videoid;
+
+          if (!video?._id) return null;
+
+          const thumbnailURL = getMediaURL(video.thumbnail);
+          const videoURL = getMediaURL(video.filepath);
+          const watchURL = `/watch/${video._id}`;
 
           return (
             <div key={item._id} className="flex gap-4 group">
               <Link
-                href={`/watch/${item.videoid?._id}`}
+                href={watchURL}
                 className="flex-shrink-0"
               >
                 <div className="relative w-40 aspect-video bg-gray-100 rounded overflow-hidden">
                   {thumbnailURL ? (
                     <img
                       src={thumbnailURL}
-                      alt={item.videoid?.videotitle || "Video thumbnail"}
+                      alt={video.videotitle || "Video thumbnail"}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                     />
                   ) : videoURL ? (
@@ -159,27 +194,32 @@ export default function WatchLaterContent() {
               </Link>
 
               <div className="flex-1 min-w-0">
-                <Link href={`/watch/${item.videoid?._id}`}>
+                <Link href={watchURL}>
                   <h3 className="font-medium text-sm line-clamp-2 group-hover:text-blue-600 mb-1">
-                    {item.videoid?.videotitle}
+                    {video.videotitle || "Untitled video"}
                   </h3>
                 </Link>
 
                 <p className="text-sm text-gray-600">
-                  {item.videoid?.videochanel}
+                  {video.videochanel || "Unknown channel"}
                 </p>
 
                 <p className="text-sm text-gray-600">
-                  {item.videoid?.views?.toLocaleString() || 0} views •{" "}
-                  {item.videoid?.createdAt
+                  {video.views?.toLocaleString() || 0} views •{" "}
+                  {video.createdAt
                     ? `${formatDistanceToNow(
-                        new Date(item.videoid.createdAt)
+                        new Date(video.createdAt)
                       )} ago`
                     : "Recently"}
                 </p>
 
                 <p className="text-xs text-gray-500 mt-1">
-                  Added {formatDistanceToNow(new Date(item.createdAt))} ago
+                  Added{" "}
+                  {item.createdAt
+                    ? `${formatDistanceToNow(
+                        new Date(item.createdAt)
+                      )} ago`
+                    : "recently"}
                 </p>
               </div>
 
@@ -200,7 +240,7 @@ export default function WatchLaterContent() {
                     disabled={removingId === item._id}
                     onClick={() =>
                       handleRemoveFromWatchLater(
-                        item.videoid._id,
+                        video._id,
                         item._id
                       )
                     }

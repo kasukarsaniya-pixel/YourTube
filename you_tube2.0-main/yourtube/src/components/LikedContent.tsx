@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { formatDistanceToNow } from "date-fns";
 import { MoreVertical, X, ThumbsUp, Play } from "lucide-react";
 
@@ -17,7 +18,13 @@ import {
 import { useUser } from "@/lib/AuthContext";
 import axiosInstance from "@/lib/axiosinstance";
 
+const PLAYLIST_KEY = "yourtube-playlist";
+const PLAYLIST_ACTIVE = "yourtube-playlist-active";
+const AUTOPLAY_NEXT = "yourtube-autoplay-next";
+
 export default function LikedVideosContent() {
+  const router = useRouter();
+
   const [likedVideos, setLikedVideos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const { user } = useUser();
@@ -35,9 +42,8 @@ export default function LikedVideosContent() {
 
       console.log("LIKED VIDEOS API RESPONSE:", response.data);
 
-      // Remove records whose video no longer exists.
       const validVideos = Array.isArray(response.data)
-        ? response.data.filter((item: any) => item.videoid)
+        ? response.data.filter((item: any) => item.videoid?._id)
         : [];
 
       setLikedVideos(validVideos);
@@ -52,6 +58,20 @@ export default function LikedVideosContent() {
     loadLikedVideos();
   }, [loadLikedVideos]);
 
+  const handlePlayAll = () => {
+    const videoIds = likedVideos
+      .map((item) => item.videoid?._id)
+      .filter((id): id is string => Boolean(id));
+
+    if (videoIds.length === 0) return;
+
+    sessionStorage.setItem(PLAYLIST_KEY, JSON.stringify(videoIds));
+    sessionStorage.setItem(PLAYLIST_ACTIVE, "true");
+    sessionStorage.setItem(AUTOPLAY_NEXT, "true");
+
+    router.push(`/watch/${videoIds[0]}`);
+  };
+
   const handleUnlikeVideo = async (
     videoId: string,
     likedVideoId: string
@@ -59,7 +79,6 @@ export default function LikedVideosContent() {
     if (!videoId) return;
 
     try {
-      // Call the backend to remove the like.
       await axiosInstance.post(`/like/${videoId}`);
 
       setLikedVideos((previousVideos) =>
@@ -109,7 +128,10 @@ export default function LikedVideosContent() {
           {likedVideos.length} videos
         </p>
 
-        <Button className="flex items-center gap-2">
+        <Button
+          onClick={handlePlayAll}
+          className="flex items-center gap-2"
+        >
           <Play className="w-4 h-4" />
           Play all
         </Button>

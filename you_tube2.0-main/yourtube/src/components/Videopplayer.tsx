@@ -22,6 +22,8 @@ interface VideoPlayerProps {
 const AUTOPLAY_PREFERENCE = "yourtube-autoplay";
 const AUTOPLAY_NEXT = "yourtube-autoplay-next";
 const PLAYBACK_SPEED = "yourtube-playback-speed";
+const PLAYLIST_KEY = "yourtube-playlist";
+const PLAYLIST_ACTIVE = "yourtube-playlist-active";
 
 export default function VideoPlayer({
   video,
@@ -45,18 +47,18 @@ export default function VideoPlayer({
   const [showControls, setShowControls] = useState(true);
   const [autoplay, setAutoplay] = useState(false);
 
-  // Reset the view-count guard when a different video loads.
   useEffect(() => {
     hasCountedViewRef.current = false;
+    setCurrentTime(0);
+    setDuration(0);
+    setIsPlaying(false);
   }, [video._id]);
 
-  // Load saved autoplay preference.
   useEffect(() => {
     const savedPreference = localStorage.getItem(AUTOPLAY_PREFERENCE);
     setAutoplay(savedPreference === "true");
   }, []);
 
-  // Restore playback speed for every video.
   useEffect(() => {
     const savedSpeed = Number(localStorage.getItem(PLAYBACK_SPEED));
     const player = videoRef.current;
@@ -129,14 +131,12 @@ export default function VideoPlayer({
     setIsMuted(player.muted);
   };
 
-  // Change and save playback speed.
   const changeSpeed = (value: number) => {
     const player = videoRef.current;
     if (!player) return;
 
     player.playbackRate = value;
     setSpeed(value);
-
     localStorage.setItem(PLAYBACK_SPEED, String(value));
   };
 
@@ -170,7 +170,6 @@ export default function VideoPlayer({
     }
   };
 
-  // Toggle and save autoplay preference.
   const toggleAutoplay = () => {
     const nextValue = !autoplay;
 
@@ -182,33 +181,58 @@ export default function VideoPlayer({
     }
   };
 
-  // Navigate to the next video.
+  // Play the next video from the active playlist.
   const playNextVideo = () => {
-    if (!autoplay || !allVideos || allVideos.length === 0) return;
+    const playlistActive =
+      sessionStorage.getItem(PLAYLIST_ACTIVE) === "true";
+
+    if (playlistActive) {
+      let playlist: string[] = [];
+
+      try {
+        playlist = JSON.parse(
+          sessionStorage.getItem(PLAYLIST_KEY) || "[]"
+        );
+      } catch (error) {
+        console.error("Invalid playlist:", error);
+      }
+
+      const currentIndex = playlist.indexOf(video._id);
+      const nextVideoId = playlist[currentIndex + 1];
+
+      if (nextVideoId) {
+        sessionStorage.setItem(AUTOPLAY_NEXT, "true");
+        router.push(`/watch/${nextVideoId}`);
+      } else {
+        // Playlist finished.
+        sessionStorage.removeItem(PLAYLIST_KEY);
+        sessionStorage.removeItem(PLAYLIST_ACTIVE);
+        sessionStorage.removeItem(AUTOPLAY_NEXT);
+      }
+
+      return;
+    }
+
+    // Normal autoplay outside a playlist.
+    if (!autoplay || !allVideos?.length) return;
 
     const currentIndex = allVideos.findIndex(
       (item) => item._id === video._id
     );
-
-    if (currentIndex === -1) return;
 
     const nextVideo = allVideos[currentIndex + 1];
 
     if (nextVideo) {
       sessionStorage.setItem(AUTOPLAY_NEXT, "true");
       router.push(`/watch/${nextVideo._id}`);
-    } else {
-      console.log("No next video available.");
     }
   };
 
-  // Record a view only when playback actually starts.
   const handlePlay = () => {
     setIsPlaying(true);
 
     if (hasCountedViewRef.current) return;
 
-    // Prevent repeated play events from counting the same viewing session.
     hasCountedViewRef.current = true;
 
     const recordView = async () => {
@@ -229,7 +253,7 @@ export default function VideoPlayer({
     void recordView();
   };
 
-  // Remember playback position and handle video ending.
+  // Track playback progress and handle the end of each video.
   useEffect(() => {
     const player = videoRef.current;
     if (!player) return;
@@ -288,7 +312,7 @@ export default function VideoPlayer({
     };
   }, [video._id, autoplay, allVideos, router, user?._id]);
 
-  // Automatically play the next video.
+  // Start playback automatically when Play All opens the playlist.
   useEffect(() => {
     const player = videoRef.current;
     if (!player) return;
@@ -318,10 +342,7 @@ export default function VideoPlayer({
       } catch (soundError) {
         if (cancelled) return;
 
-        console.warn(
-          "Sound autoplay blocked. Trying muted playback.",
-          soundError
-        );
+        console.warn("Trying muted autoplay:", soundError);
 
         player.muted = true;
         setIsMuted(true);
@@ -351,7 +372,6 @@ export default function VideoPlayer({
     };
   }, [video._id]);
 
-  // Fullscreen state.
   useEffect(() => {
     const handleFullscreenChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
@@ -367,7 +387,6 @@ export default function VideoPlayer({
     };
   }, []);
 
-  // Keyboard shortcuts.
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
@@ -438,13 +457,11 @@ export default function VideoPlayer({
         Your browser does not support the video tag.
       </video>
 
-      {/* Custom controls */}
       <div
         className={`absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/90 to-transparent p-3 text-white transition-opacity ${
           showControls ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
       >
-        {/* Progress bar */}
         <input
           type="range"
           min={0}
