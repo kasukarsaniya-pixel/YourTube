@@ -42,14 +42,14 @@ export default function HistoryContent() {
       );
 
       const validHistory = Array.isArray(historyData.data)
-  ? historyData.data.filter(
-      (item: any) =>
-        item &&
-        item.videoid &&
-        item.videoid._id &&
-        item.videoid.thumbnail
-    )
-  : [];
+        ? historyData.data.filter(
+            (item: any) =>
+              item &&
+              item.videoid &&
+              item.videoid._id &&
+              item.videoid.thumbnail
+          )
+        : [];
 
       setHistory(validHistory);
     } catch (error) {
@@ -162,8 +162,12 @@ export default function HistoryContent() {
               </p>
 
               <p className="text-xs text-gray-500 mt-1">
-                Added{" "}
-                {formatDistanceToNow(new Date(item.createdAt))} ago
+                Last watched{" "}
+                {formatDistanceToNow(
+                  new Date(
+                    item.likedon || item.updatedAt || item.createdAt
+                  )
+                )} ago
               </p>
             </div>
 
