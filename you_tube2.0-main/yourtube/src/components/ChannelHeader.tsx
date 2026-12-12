@@ -46,6 +46,7 @@ const ChannelHeader = ({ channel }: any) => {
         if (!isActive) return;
 
         setIsSubscribed(response.data?.isSubscribed === true);
+        console.log("SUBSCRIPTION STATUS:", response.data);
 
         if (typeof response.data?.subscriberCount === "number") {
           setSubscriberCount(response.data.subscriberCount);
