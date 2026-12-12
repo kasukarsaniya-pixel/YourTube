@@ -7,6 +7,11 @@ import { useUser } from "@/lib/AuthContext";
 
 const ChannelHeader = ({ channel }: any) => {
   const { user, authReady } = useUser();
+  console.log("CHANNEL AUTH CHECK:", {
+  authReady,
+  userId: user?._id,
+  channelId: channel?._id,
+});
 
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [subscriberCount, setSubscriberCount] = useState(
