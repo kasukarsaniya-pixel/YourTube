@@ -120,24 +120,7 @@ const VideoInfo = ({ video }: any) => {
     setIsDownloaded(false);
   }, [video]);
 
-  // Add video to viewing history.
-  useEffect(() => {
-    const handleviews = async () => {
-      try {
-        if (user) {
-          await axiosInstance.post(`/history/${video._id}`, {
-            userId: user?._id,
-          });
-        } else {
-          await axiosInstance.post(`/history/views/${video?._id}`);
-        }
-      } catch (error) {
-        console.log(error);
-      }
-    };
-
-    if (video?._id) handleviews();
-  }, [user, video?._id]);
+  // View counting and history are handled by the video player's play event.
 
   // Check Watch Later status.
   useEffect(() => {
@@ -529,8 +512,7 @@ const VideoInfo = ({ video }: any) => {
           }`}
         >
           <p>
-            Sample video description. This would contain the actual video
-            description from the database.
+            Sample video description. This would contain the actual video description from the database.
           </p>
         </div>
 

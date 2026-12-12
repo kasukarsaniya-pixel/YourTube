@@ -3,6 +3,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
+import { useUser } from "@/lib/AuthContext";
+import axiosInstance from "@/lib/axiosinstance";
 
 interface VideoPlayerProps {
   video: {
@@ -26,9 +28,11 @@ export default function VideoPlayer({
   allVideos,
 }: VideoPlayerProps) {
   const router = useRouter();
+  const { user } = useUser();
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const hasCountedViewRef = useRef(false);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -41,13 +45,18 @@ export default function VideoPlayer({
   const [showControls, setShowControls] = useState(true);
   const [autoplay, setAutoplay] = useState(false);
 
-  // Load saved autoplay preference
+  // Reset the view-count guard when a different video loads.
+  useEffect(() => {
+    hasCountedViewRef.current = false;
+  }, [video._id]);
+
+  // Load saved autoplay preference.
   useEffect(() => {
     const savedPreference = localStorage.getItem(AUTOPLAY_PREFERENCE);
     setAutoplay(savedPreference === "true");
   }, []);
 
-  // Restore playback speed for every video
+  // Restore playback speed for every video.
   useEffect(() => {
     const savedSpeed = Number(localStorage.getItem(PLAYBACK_SPEED));
     const player = videoRef.current;
@@ -59,16 +68,16 @@ export default function VideoPlayer({
   }, [video._id]);
 
   const BACKEND_URL =
-  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
+    process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 
-const videoUrl = video.filepath
-  ? video.filepath.startsWith("http://") ||
-    video.filepath.startsWith("https://")
-    ? video.filepath
-    : `${BACKEND_URL}/${video.filepath
-        .replace(/\\/g, "/")
-        .replace(/^\/+/, "")}`
-  : "";
+  const videoUrl = video.filepath
+    ? video.filepath.startsWith("http://") ||
+      video.filepath.startsWith("https://")
+      ? video.filepath
+      : `${BACKEND_URL}/${video.filepath
+          .replace(/\\/g, "/")
+          .replace(/^\/+/, "")}`
+    : "";
 
   const formatTime = (time: number) => {
     if (!Number.isFinite(time)) return "0:00";
@@ -120,7 +129,7 @@ const videoUrl = video.filepath
     setIsMuted(player.muted);
   };
 
-  // Change and save playback speed
+  // Change and save playback speed.
   const changeSpeed = (value: number) => {
     const player = videoRef.current;
     if (!player) return;
@@ -161,7 +170,7 @@ const videoUrl = video.filepath
     }
   };
 
-  // Toggle and save autoplay preference
+  // Toggle and save autoplay preference.
   const toggleAutoplay = () => {
     const nextValue = !autoplay;
 
@@ -173,7 +182,7 @@ const videoUrl = video.filepath
     }
   };
 
-  // Navigate to the next video
+  // Navigate to the next video.
   const playNextVideo = () => {
     if (!autoplay || !allVideos || allVideos.length === 0) return;
 
@@ -193,7 +202,34 @@ const videoUrl = video.filepath
     }
   };
 
-  // Remember playback position and handle video ending
+  // Record a view only when playback actually starts.
+  const handlePlay = () => {
+    setIsPlaying(true);
+
+    if (hasCountedViewRef.current) return;
+
+    // Prevent repeated play events from counting the same viewing session.
+    hasCountedViewRef.current = true;
+
+    const recordView = async () => {
+      try {
+        if (user?._id) {
+          await axiosInstance.post(`/history/${video._id}`, {
+            userId: user._id,
+          });
+        } else {
+          await axiosInstance.post(`/history/views/${video._id}`);
+        }
+      } catch (error) {
+        console.error("View counting failed:", error);
+        hasCountedViewRef.current = false;
+      }
+    };
+
+    void recordView();
+  };
+
+  // Remember playback position and handle video ending.
   useEffect(() => {
     const player = videoRef.current;
     if (!player) return;
@@ -229,7 +265,6 @@ const videoUrl = video.filepath
       }
     };
 
-    const handlePlay = () => setIsPlaying(true);
     const handlePause = () => setIsPlaying(false);
 
     const handleEnded = () => {
@@ -251,9 +286,9 @@ const videoUrl = video.filepath
       player.removeEventListener("pause", handlePause);
       player.removeEventListener("ended", handleEnded);
     };
-  }, [video._id, autoplay, allVideos, router]);
+  }, [video._id, autoplay, allVideos, router, user?._id]);
 
-  // Automatically play the next video
+  // Automatically play the next video.
   useEffect(() => {
     const player = videoRef.current;
     if (!player) return;
@@ -272,7 +307,6 @@ const videoUrl = video.filepath
       started = true;
 
       try {
-        // First attempt with sound
         player.muted = false;
         setIsMuted(false);
 
@@ -284,9 +318,11 @@ const videoUrl = video.filepath
       } catch (soundError) {
         if (cancelled) return;
 
-        console.warn("Sound autoplay blocked. Trying muted playback.", soundError);
+        console.warn(
+          "Sound autoplay blocked. Trying muted playback.",
+          soundError
+        );
 
-        // Fall back to muted playback
         player.muted = true;
         setIsMuted(true);
 
@@ -315,7 +351,7 @@ const videoUrl = video.filepath
     };
   }, [video._id]);
 
-  // Fullscreen state
+  // Fullscreen state.
   useEffect(() => {
     const handleFullscreenChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
@@ -331,7 +367,7 @@ const videoUrl = video.filepath
     };
   }, []);
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts.
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
